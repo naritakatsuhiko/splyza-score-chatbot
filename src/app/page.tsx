@@ -1,10 +1,27 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import FeedbackBar from "./FeedbackBar";
+
+const FEEDBACK_ENABLED = process.env.NEXT_PUBLIC_FEEDBACK_ENABLED === "true";
 
 interface Message {
   role: "user" | "assistant";
   content: string;
+  logId?: string; // 記録された回答だけに付く。評価ボタンはこれがある回答にだけ出す
+}
+
+// 同じタブの中の質問をまとめるための ID（個人の特定には使わない）
+function getSessionId(): string {
+  try {
+    const saved = sessionStorage.getItem("chatSessionId");
+    if (saved) return saved;
+    const id = crypto.randomUUID();
+    sessionStorage.setItem("chatSessionId", id);
+    return id;
+  } catch {
+    return "";
+  }
 }
 
 export default function BasketballChat() {
@@ -12,6 +29,7 @@ export default function BasketballChat() {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const turnRef = useRef(0);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -32,12 +50,12 @@ export default function BasketballChat() {
       const response = await fetch("/api/query", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: userMessage }),
+        body: JSON.stringify({ message: userMessage, sessionId: getSessionId(), turn: ++turnRef.current }),
       });
 
       const data = await response.json();
       if (data.text) {
-        setMessages((prev) => [...prev, { role: "assistant", content: data.text }]);
+        setMessages((prev) => [...prev, { role: "assistant", content: data.text, logId: typeof data.logId === "string" ? data.logId : undefined }]);
       } else if (data.error) {
         throw new Error(data.error);
       }
@@ -150,9 +168,11 @@ export default function BasketballChat() {
           </svg>
         </button>
       </form>
-      {!isCenter && (
+      {(!isCenter || FEEDBACK_ENABLED) && (
         <p style={{ fontSize: '10px', textAlign: 'center', color: '#999999', marginTop: '8px' }}>
-          AIは間違いを犯すことがあります。重要な情報はヘルプセンターでご確認ください。
+          {!isCenter && <>AIは間違いを犯すことがあります。重要な情報はヘルプセンターでご確認ください。</>}
+          {!isCenter && FEEDBACK_ENABLED && <br />}
+          {FEEDBACK_ENABLED && <>回答の改善のため、質問と回答を記録しています。個人情報は入力しないでください。</>}
         </p>
       )}
     </div>
@@ -175,10 +195,11 @@ export default function BasketballChat() {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
             {messages.map((msg, i) => (
-              <div key={i} style={{ display: 'flex', justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start', width: '100%' }}>
+              <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: msg.role === 'user' ? 'flex-end' : 'flex-start', width: '100%' }}>
                 <div style={{ maxWidth: '85%', padding: '16px 20px', borderRadius: '20px', borderTopRightRadius: msg.role === 'user' ? '4px' : '20px', borderTopLeftRadius: msg.role === 'assistant' ? '4px' : '20px', backgroundColor: msg.role === 'user' ? '#FF4d54' : '#ffffff', color: msg.role === 'user' ? '#ffffff' : '#333333', fontSize: '15px', lineHeight: '1.7', boxShadow: '0 4px 15px rgba(0, 0, 0, 0.08)', border: msg.role === 'assistant' ? '1px solid #f0f0f0' : 'none' }}>
                   {renderContent(msg.content)}
                 </div>
+                {msg.role === 'assistant' && msg.logId && <FeedbackBar logId={msg.logId} accent="#FF4d54" />}
               </div>
             ))}
             {isLoading && (
