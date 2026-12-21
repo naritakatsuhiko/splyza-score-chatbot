@@ -23,3 +23,15 @@ test("記録ID の形を確かめる", () => {
   assert.equal(UUID_PATTERN.test(crypto.randomUUID()), true);
   assert.equal(UUID_PATTERN.test("test-1"), false);
 });
+
+test("社内利用の印を根拠つきで付ける", async () => {
+  const { internalMark } = await import("../src/lib/feedback-log.ts");
+  const office = "152.117.178.8, 116.82.248.68";
+  const h = (ip) => new Headers(ip ? { "x-forwarded-for": ip } : {});
+  assert.equal(internalMark(false, h("203.0.113.5"), office), "");
+  assert.equal(internalMark(true, h("203.0.113.5"), office), "社内：社内用URL");
+  assert.equal(internalMark(false, h("116.82.248.68"), office), "社内：オフィスIP");
+  assert.equal(internalMark(true, h("152.117.178.8, 10.0.0.1"), office), "社内：社内用URL・オフィスIP");
+  assert.equal(internalMark(false, h("152.117.178.8"), ""), "");
+  assert.equal(internalMark(false, h(""), office), "");
+});
