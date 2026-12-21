@@ -24,6 +24,19 @@ function getSessionId(): string {
   }
 }
 
+// 社内用URL（?internal=1）で開いたタブかどうか。タブを閉じるまで覚えておく
+// 貼り付けで後ろに記号が付いても（?internal=1* など）社内として扱う
+function isInternalTab(): boolean {
+  try {
+    if ((new URLSearchParams(window.location.search).get("internal") ?? "").startsWith("1")) {
+      sessionStorage.setItem("chatInternal", "1");
+    }
+    return sessionStorage.getItem("chatInternal") === "1";
+  } catch {
+    return false;
+  }
+}
+
 export default function BasketballChat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -50,7 +63,7 @@ export default function BasketballChat() {
       const response = await fetch("/api/query", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: userMessage, sessionId: getSessionId(), turn: ++turnRef.current }),
+        body: JSON.stringify({ message: userMessage, sessionId: getSessionId(), turn: ++turnRef.current, internal: isInternalTab() }),
       });
 
       const data = await response.json();

@@ -2,7 +2,7 @@ import { NextResponse, after } from "next/server";
 import fs from "fs";
 import path from "path";
 import { checkRateLimit, clientKey, isSameOrigin, validateMessage, MAX_MESSAGE_LENGTH } from "@/lib/query-guard";
-import { feedbackEnabled, isUnanswered, knowledgeVersion, maskPersonalInfo, sendToSheet, MODEL, PRODUCT } from "@/lib/feedback-log";
+import { feedbackEnabled, internalMark, isUnanswered, knowledgeVersion, maskPersonalInfo, sendToSheet, MODEL, PRODUCT } from "@/lib/feedback-log";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +19,7 @@ export async function POST(req: Request) {
   let message: string | null = null;
   let sessionId = "";
   let turn: number | "" = "";
+  let fromInternalUrl = false;
   let logged = false;
 
   // 回答を返したあとに1行記録する（記録の失敗や遅れで回答を止めない）
@@ -40,12 +41,14 @@ export async function POST(req: Request) {
       elapsedSec: Math.round((Date.now() - askedAt) / 100) / 10,
       knowledgeVersion: knowledgeVersion(),
       model: MODEL,
+      internal: internalMark(fromInternalUrl, req.headers),
     }));
   };
 
   try {
     const body = await req.json().catch(() => null);
     if (typeof body?.sessionId === "string") sessionId = body.sessionId.slice(0, 64);
+    fromInternalUrl = body?.internal === true;
     if (Number.isInteger(body?.turn) && body.turn > 0 && body.turn < 1000) turn = body.turn;
     message = validateMessage(body?.message);
     if (!message) {

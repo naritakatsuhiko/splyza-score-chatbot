@@ -26,6 +26,17 @@ export function maskPersonalInfo(s: string): string {
     .replace(/\d{8,}/g, "［番号］");
 }
 
+// 社内利用の印。根拠（社内用URL／オフィスIP）をそのまま書く。IP そのものは記録しない
+// OFFICE_IPS はカンマ区切り（例: "152.117.178.8,116.82.248.68"）。オフィスの回線が変わったら差し替える
+export function internalMark(fromInternalUrl: boolean, headers: Headers, officeIps = process.env.OFFICE_IPS ?? ""): string {
+  const reasons: string[] = [];
+  if (fromInternalUrl) reasons.push("社内用URL");
+  const ips = officeIps.split(",").map((s) => s.trim()).filter(Boolean);
+  const ip = headers.get("x-forwarded-for")?.split(",")[0]?.trim() || headers.get("x-real-ip") || "";
+  if (ip && ips.includes(ip)) reasons.push("オフィスIP");
+  return reasons.length ? `社内：${reasons.join("・")}` : "";
+}
+
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function knowledgeVersion(): string {
